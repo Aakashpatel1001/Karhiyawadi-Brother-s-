@@ -1,0 +1,7 @@
+backend/.env
+backend/.venv/
+backend/media/
+__pycache__/
+*.pyc
+node_modules/
+*.zip
