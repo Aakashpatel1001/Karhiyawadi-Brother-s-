@@ -1,8 +1,9 @@
 """Django settings for Kathiyawadi Brothers. Values come from backend/.env."""
 import os
+import re
 import socket
 from pathlib import Path
-from urllib.parse import unquote, urlparse
+from urllib.parse import unquote
 
 from django.core.exceptions import ImproperlyConfigured
 from dotenv import load_dotenv
@@ -87,37 +88,56 @@ TEMPLATES = [{"BACKEND": "django.template.backends.django.DjangoTemplates", "APP
 
 
 
-def database_settings():
-    """DATABASE_URL, the TIDB_* names set by Vercel's TiDB integration, or the DB_* names in .env."""
-    if env("DATABASE_URL"):
-        url = urlparse(env("DATABASE_URL"))
-        return {"NAME": url.path.lstrip("/"), "USER": unquote(url.username or ""),
-                "PASSWORD": unquote(url.password or ""), "HOST": url.hostname, "PORT": str(url.port or 3306)}
-    if env("TIDB_HOST"):
-        return {"NAME": env("TIDB_DATABASE"), "USER": env("TIDB_USER"), "PASSWORD": os.environ.get("TIDB_PASSWORD", ""),
-                "HOST": env("TIDB_HOST"), "PORT": env("TIDB_PORT", "4000")}
-    return {"NAME": env("DB_NAME", "kathiyawadi_brothers"), "USER": env("DB_USER", "root"),
-            "PASSWORD": os.environ.get("DB_PASSWORD", ""), "HOST": env("DB_HOST", "127.0.0.1"),
-            "PORT": env("DB_PORT", "3306")}
+DATABASE_URL = env("DATABASE_URL") or env("POSTGRES_URL")  # POSTGRES_URL comes from Vercel's Supabase integration
+USES_POSTGRES = DATABASE_URL.startswith("postgres")
 
 
-DATABASES = {
-    "default": {
-        "ENGINE": "django.db.backends.mysql",
-        **database_settings(),
-        "OPTIONS": {
-            "charset": "utf8mb4",
-            "init_command": "SET sql_mode='STRICT_TRANS_TABLES'",
-        },
-        "TEST": {"CHARSET": "utf8mb4", "COLLATION": "utf8mb4_unicode_ci"},
-        "CONN_MAX_AGE": 60,
-        "CONN_HEALTH_CHECKS": True,
-    }
-}
-if env_bool("DB_SSL", ON_VERCEL):  # a database reached over the internet must be encrypted
-    import certifi
+def database_from_url(url):
+    """Read a connection string copied from Supabase.
 
-    DATABASES["default"]["OPTIONS"]["ssl"] = {"ca": env("DB_SSL_CA") or certifi.where(), "check_hostname": True}
+    The password may stay as [YOUR-PASSWORD] in the string and be given in DB_PASSWORD
+    instead, so special characters in it need no encoding.
+    """
+    match = re.fullmatch(r"(\w+)://([^:/]+):(.*)@([^@/:]+)(?::(\d+))?/([^?]*)(?:\?.*)?", url)
+    if not match:
+        raise ImproperlyConfigured("DATABASE_URL is not a complete connection string. Copy it again from Supabase, Connect.")
+    scheme, user, password, host, port, name = match.groups()
+    if password.startswith("[") and password.endswith("]"):
+        password = os.environ.get("DB_PASSWORD", "")
+        if not password:
+            raise ImproperlyConfigured("Add DB_PASSWORD with your Supabase database password.")
+    else:
+        password = unquote(password)
+    postgres = scheme.startswith("postgres")
+    return {"NAME": unquote(name) or "postgres", "USER": unquote(user), "PASSWORD": password, "HOST": host,
+            "PORT": port or ("5432" if postgres else "3306")}
+
+
+def database():
+    if USES_POSTGRES:
+        settings = {"ENGINE": "django.db.backends.postgresql", **database_from_url(DATABASE_URL)}
+        local = settings["HOST"] in {"localhost", "127.0.0.1"}
+        options = {"sslmode": env("DB_SSLMODE") or ("prefer" if local else "require"), "connect_timeout": 15}
+        if env("DB_SSL_CA"):  # also check the server's identity, with the certificate from Supabase
+            options.update(sslmode="verify-full", sslrootcert=env("DB_SSL_CA"))
+        # Supabase's pooler shares connections between requests, so nothing may outlive a transaction.
+        return {**settings, "OPTIONS": options, "DISABLE_SERVER_SIDE_CURSORS": True}
+    if DATABASE_URL:
+        settings = database_from_url(DATABASE_URL)
+    else:
+        settings = {"NAME": env("DB_NAME", "kathiyawadi_brothers"), "USER": env("DB_USER", "root"),
+                    "PASSWORD": os.environ.get("DB_PASSWORD", ""), "HOST": env("DB_HOST", "127.0.0.1"),
+                    "PORT": env("DB_PORT", "3306")}
+    options = {"charset": "utf8mb4", "init_command": "SET sql_mode='STRICT_TRANS_TABLES'"}
+    if env_bool("DB_SSL", ON_VERCEL):  # a database reached over the internet must be encrypted
+        import certifi
+
+        options["ssl"] = {"ca": env("DB_SSL_CA") or certifi.where(), "check_hostname": True}
+    return {"ENGINE": "django.db.backends.mysql", **settings, "OPTIONS": options,
+            "TEST": {"CHARSET": "utf8mb4", "COLLATION": "utf8mb4_unicode_ci"}}
+
+
+DATABASES = {"default": {**database(), "CONN_MAX_AGE": 60, "CONN_HEALTH_CHECKS": True}}
 
 if ON_VERCEL:  # several copies of the app can run at once, so login limits are counted in the database
     CACHES = {"default": {"BACKEND": "django.core.cache.backends.db.DatabaseCache", "LOCATION": "business_cache"}}
@@ -150,8 +170,9 @@ def WHITENOISE_IMMUTABLE_FILE_TEST(path, url):  # noqa: N802
 MEDIA_ROOT = BASE_DIR / "media"
 MEDIA_URL = "/media/"
 MAX_IMAGE_BYTES = 4 * 1024 * 1024  # Vercel accepts requests up to 4.5 MB
-# Vercel's disk is wiped between runs, so there photos are kept in the database.
-PHOTOS_IN_DATABASE = env_bool("PHOTOS_IN_DATABASE", ON_VERCEL)
+# With an online database, photos are kept in it too: Vercel's disk is wiped between runs,
+# and this way every computer using the same database sees the same photos.
+PHOTOS_IN_DATABASE = env_bool("PHOTOS_IN_DATABASE", ON_VERCEL or USES_POSTGRES)
 STORAGES = {
     "default": {"BACKEND": "business.storage.DatabaseStorage" if PHOTOS_IN_DATABASE
                 else "django.core.files.storage.FileSystemStorage"},

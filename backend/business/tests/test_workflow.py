@@ -392,3 +392,5 @@ class ReportsAndSafety(Base):
             restore_backup(path)
             self.api.force_login(User.objects.get(username="owner"))
             self.assertEqual(before, json.dumps(self.totals(), default=str))
+            self.sell((self.halwa, 1))  # new records must not reuse the restored ids
+            self.spend("Gas", 10)

@@ -10,7 +10,8 @@ from django.conf import settings
 from django.core import serializers
 from django.core.files.base import ContentFile
 from django.core.files.storage import default_storage
-from django.db import transaction
+from django.core.management.color import no_style
+from django.db import connection, transaction
 from django.utils import timezone
 from openpyxl import Workbook
 from openpyxl.styles import Alignment, Font, PatternFill
@@ -295,6 +296,14 @@ def make_backup():
     return out
 
 
+def _reset_sequences():
+    """PostgreSQL doesn't notice ids saved from a backup, and would hand them out again."""
+    statements = connection.ops.sequence_reset_sql(no_style(), backup_models())
+    with connection.cursor() as cursor:
+        for statement in statements:
+            cursor.execute(statement)
+
+
 def restore_backup(path):
     """Replace everything with the backup. All or nothing: any error leaves the data as it was."""
     with zipfile.ZipFile(path) as archive:
@@ -306,6 +315,7 @@ def restore_backup(path):
                 model._base_manager.all().delete()
             for obj in objects:
                 obj.save()
+            _reset_sequences()
         for entry in archive.namelist():
             name = entry.removeprefix("media/")
             if name != entry and PHOTO_NAME.fullmatch(name):

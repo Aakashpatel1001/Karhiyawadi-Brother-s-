@@ -1,4 +1,4 @@
-"""Use PyMySQL as the MySQL driver.
+"""Use PyMySQL as the driver when the database is MySQL.
 
 It is pure Python, so it installs on Windows, macOS and Linux without a compiler.
 """

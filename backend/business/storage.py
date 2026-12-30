@@ -1,4 +1,4 @@
-"""Keeps uploaded photos in MySQL. Used where the disk does not last, such as Vercel."""
+"""Keeps uploaded photos in the database. Used with an online database such as Supabase."""
 from django.core.files.base import ContentFile
 from django.core.files.storage import Storage
 from django.utils.deconstruct import deconstructible

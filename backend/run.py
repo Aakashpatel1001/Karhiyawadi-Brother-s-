@@ -19,9 +19,11 @@ def main():
     from config.wsgi import application
 
     try:
-        call_command("migrate", verbosity=0, interactive=False)
+        call_command("prepare_database", verbosity=0)
     except OperationalError as error:
-        sys.exit(f"\nCan't connect to MySQL. Check that MySQL is running and backend/.env is right.\n{error}")
+        sys.exit(f"\nCan't connect to the database. If it is MySQL, check that it is running. "
+                 f"If it is Supabase, check your internet and that the project isn't paused.\n"
+                 f"Then check backend/.env.\n{error}")
 
     port = int(os.environ.get("PORT") or 8000)
     print("\nKathiyawadi Brothers is running. Keep this window open.\n")
