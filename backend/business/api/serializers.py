@@ -16,7 +16,7 @@ IMAGE_TYPES = {"JPEG": ".jpg", "PNG": ".png", "WEBP": ".webp"}
 def check_image(image):
     if image and hasattr(image, "image"):
         if image.size > settings.MAX_IMAGE_BYTES:
-            raise serializers.ValidationError("The photo is larger than 5 MB. Choose a smaller one.")
+            raise serializers.ValidationError("The photo is larger than 4 MB. Choose a smaller one.")
         if image.image.format not in IMAGE_TYPES:
             raise serializers.ValidationError("Use a JPG, PNG or WebP photo.")
         image.name = "photo" + IMAGE_TYPES[image.image.format]

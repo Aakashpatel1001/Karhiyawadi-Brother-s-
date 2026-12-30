@@ -200,7 +200,7 @@ class Expense(Recorded):
     bill_image = models.ImageField(upload_to=bill_image_path, null=True, blank=True)
 
     class Meta:
-        ordering = ["-date", "-id"]
+        ordering = ["-date", "-created_at", "-id"]
         constraints = [
             models.CheckConstraint(
                 name="stock_purchase_has_ingredient_and_quantity",
@@ -222,7 +222,7 @@ class ProductionBatch(Recorded):
     note = models.CharField(max_length=255, blank=True)
 
     class Meta:
-        ordering = ["-date", "-id"]
+        ordering = ["-date", "-created_at", "-id"]
 
 
 class IngredientUsage(Recorded):
@@ -249,7 +249,7 @@ class IngredientUsage(Recorded):
     note = models.CharField(max_length=255, blank=True)
 
     class Meta:
-        ordering = ["-date", "-id"]
+        ordering = ["-date", "-created_at", "-id"]
 
 
 class Wastage(Recorded):
@@ -269,7 +269,7 @@ class Wastage(Recorded):
     note = models.CharField(max_length=255, blank=True)
 
     class Meta:
-        ordering = ["-date", "-id"]
+        ordering = ["-date", "-created_at", "-id"]
 
 
 # ---------------------------------------------------------------- Sales
@@ -334,7 +334,7 @@ class CashAdjustment(Recorded):
     note = models.CharField(max_length=255, blank=True)
 
     class Meta:
-        ordering = ["-date", "-id"]
+        ordering = ["-date", "-created_at", "-id"]
 
 
 class DailyClosing(TimeStamped):
@@ -357,6 +357,15 @@ class DailyClosing(TimeStamped):
         ordering = ["-date"]
 
 
+class StoredFile(models.Model):
+    """A photo kept in the database, for servers without a lasting disk (see storage.py)."""
+
+    name = models.CharField(max_length=200, unique=True)
+    content = models.BinaryField()
+    size = models.PositiveIntegerField()
+    created_at = models.DateTimeField(auto_now_add=True)
+
+
 # ---------------------------------------------------------------- History
 
 
@@ -370,4 +379,4 @@ class AuditLog(models.Model):
     changes = models.JSONField(default=dict, blank=True)
 
     class Meta:
-        ordering = ["-id"]
+        ordering = ["-created_at", "-id"]

@@ -64,14 +64,38 @@ This replaces everything in the app. Stop the app first, then in the `backend` f
 
 In the `backend` folder: `.venv\Scripts\python manage.py changepassword YOUR_USERNAME`
 
+## Put it online with Vercel
+
+Vercel runs the app, and TiDB Cloud (which works like MySQL) keeps the data. Vercel's free Hobby plan is for non-commercial use only, so a business needs Pro.
+
+1. Create a **Starter** database at <https://tidbcloud.com>, in **Singapore** to match `vercel.json`. Open **Connect** and generate a password.
+2. In Vercel, import this repository. Set **Root Directory** to the top folder (not `backend`) and leave the preset as **Django**.
+3. Add these environment variables, then deploy:
+
+| Name | Value |
+| --- | --- |
+| `SECRET_KEY` | 50 or more random letters and numbers |
+| `DB_HOST` | Host from TiDB |
+| `DB_PORT` | `4000` |
+| `DB_USER` | Username from TiDB, including the part before the dot |
+| `DB_PASSWORD` | Password from TiDB |
+| `DB_NAME` | `kathiyawadi_brothers` |
+| `OWNER_USERNAME` | The username you want for the dashboard |
+| `OWNER_PASSWORD` | A strong password, at least 8 characters |
+
+The first deployment creates the tables and your login. After you have logged in, delete `OWNER_PASSWORD` from Vercel and change the password in the app if anyone else has seen it.
+Every push to `main` updates the site. For your own domain, also add it to `ALLOWED_HOSTS`.
+
+The online app has its own data. Records in the app on your computer are not copied to it.
+
 ## For developers
 
     backend/business/models.py        tables and relationships
     backend/business/services/        all calculations (stock, sales, production, money, reports)
     backend/business/api/             serializers, views, login
-    backend/business/tests/           30 tests, run on MySQL
+    backend/business/tests/           30 tests, run on MySQL and TiDB
     frontend/src/pages/               one file per section
 
 - Tests: `python manage.py test` in `backend` (the MySQL user must be allowed to create databases).
 - Change the screens: `npm install`, then `npm run dev` in `frontend` with the backend running and `DEBUG=true` in `backend/.env`. Finish with `npm run build`.
-- Put it online: use a server with Python and MySQL behind HTTPS. In `backend/.env` set `ALLOWED_HOSTS` to your domain, `CSRF_TRUSTED_ORIGINS=https://your-domain` and `USE_HTTPS=true`. Don't put it on the internet without HTTPS.
+- Put it on your own server: use Python and MySQL behind HTTPS. In `backend/.env` set `ALLOWED_HOSTS` to your domain, `CSRF_TRUSTED_ORIGINS=https://your-domain` and `USE_HTTPS=true`. Don't put it on the internet without HTTPS.

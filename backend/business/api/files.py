@@ -1,4 +1,4 @@
-from django.http import FileResponse, Http404, HttpResponse
+from django.http import Http404, HttpResponse, StreamingHttpResponse
 from django.utils import timezone
 from rest_framework.response import Response
 from rest_framework.views import APIView
@@ -40,5 +40,8 @@ class BackupView(APIView):
     def get(self, request):
         audit.record(request.user, "downloaded", "Backup")
         stamp = timezone.localtime().strftime("%Y-%m-%d_%H%M")
-        return FileResponse(exports.make_backup(), as_attachment=True, content_type="application/zip",
-                            filename=f"kathiyawadi-brothers-backup_{stamp}.zip")
+        archive = exports.make_backup()
+        # Sent in pieces, because Vercel limits an unstreamed answer to 4.5 MB.
+        response = StreamingHttpResponse(iter(lambda: archive.read(64 * 1024), b""), content_type="application/zip")
+        response["Content-Disposition"] = f'attachment; filename="kathiyawadi-brothers-backup_{stamp}.zip"'
+        return response

@@ -1,0 +1,14 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "framework": "django",
+  "buildCommand": "python backend/vercel_build.py",
+  "regions": [
+    "sin1"
+  ],
+  "functions": {
+    "backend/config/wsgi.py": {
+      "maxDuration": 60,
+      "excludeFiles": "{frontend/src/**,frontend/node_modules/**,backend/business/tests/**,backend/.venv/**}"
+    }
+  }
+}

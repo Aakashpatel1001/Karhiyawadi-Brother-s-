@@ -131,7 +131,7 @@ function Account({ user, onUser, signOut }) {
       </Card>
       <div className="space-y-5">
         <Card title="Use it on your phone">
-          <p>Connect the phone to the same Wi-Fi as this computer, then open:</p>
+          <p>{network.data?.online ? 'Open this address on your phone:' : 'Connect the phone to the same Wi-Fi as this computer, then open:'}</p>
           <ul className="my-2 text-lg font-bold">{(network.data?.addresses || []).map((a) => <li key={a} className="break-all select-all">{a}</li>)}</ul>
           <p className="text-muted">In the phone's browser menu, choose "Add to Home screen" to open it like an app.</p>
         </Card>

@@ -1,12 +1,15 @@
+import mimetypes
+
 from django.conf import settings
 from django.contrib.auth import authenticate, login, logout, update_session_auth_hash
 from django.contrib.auth.password_validation import validate_password
+from django.core.exceptions import SuspiciousFileOperation
 from django.core.exceptions import ValidationError as DjangoValidationError
+from django.core.files.storage import default_storage
 from django.http import FileResponse, HttpResponse, JsonResponse
 from django.middleware.csrf import get_token
 from django.utils.decorators import method_decorator
 from django.views.decorators.csrf import csrf_protect
-from django.views.static import serve
 from rest_framework.exceptions import AuthenticationFailed, ValidationError
 from rest_framework.permissions import AllowAny
 from rest_framework.response import Response
@@ -78,19 +81,25 @@ class PasswordView(APIView):
 
 
 class NetworkView(APIView):
-    """Addresses to open on a phone connected to the same Wi-Fi."""
+    """Addresses to open on a phone."""
 
     def get(self, request):
+        if settings.ON_VERCEL:
+            return Response({"online": True, "addresses": [f"https://{request.get_host()}"]})
         ips = [a for a in settings.LAN_ADDRESSES if a.count(".") == 3 and not a.startswith("127.")]
         scheme = "https" if settings.USE_HTTPS else "http"
-        return Response({"addresses": [f"{scheme}://{ip}:{request.get_port()}" for ip in ips]})
+        return Response({"online": False, "addresses": [f"{scheme}://{ip}:{request.get_port()}" for ip in ips]})
 
 
 def media(request, path):
     """Bill photos are private, so they are only shown to a signed-in user."""
     if not request.user.is_authenticated:
         return JsonResponse({"detail": "Sign in first."}, status=401)
-    response = serve(request, path, document_root=settings.MEDIA_ROOT)
+    try:
+        photo = default_storage.open(path)
+    except (OSError, SuspiciousFileOperation):  # missing, a folder, or outside the photo folder
+        return JsonResponse({"detail": "Photo not found."}, status=404)
+    response = FileResponse(photo, content_type=mimetypes.guess_type(path)[0] or "application/octet-stream")
     response["Cache-Control"] = "private, max-age=86400"
     return response
 

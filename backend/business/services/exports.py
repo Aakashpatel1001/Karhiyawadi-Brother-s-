@@ -1,13 +1,15 @@
 import io
 import json
+import re
 import tempfile
 import zipfile
 from datetime import date, datetime
 from decimal import Decimal
-from pathlib import Path
 
 from django.conf import settings
 from django.core import serializers
+from django.core.files.base import ContentFile
+from django.core.files.storage import default_storage
 from django.db import transaction
 from django.utils import timezone
 from openpyxl import Workbook
@@ -24,6 +26,7 @@ from xml.sax.saxutils import escape
 
 from .. import models as m
 
+PHOTO_NAME = re.compile(r"(products|bills)/[0-9a-f]{32}\.(jpg|png|webp)")
 BROWN, CREAM, ORANGE = "4A2A1A", "F6EAD7", "D9641E"
 MONEY_FORMAT = '[>=10000000]"₹"##\\,##\\,##\\,##0.00;[>=100000]"₹"##\\,##\\,##0.00;"₹"##,##0.00'
 FORMATS = {"money": MONEY_FORMAT, "number": "#,##0.###", "percent": '0.0"%"', "date": "dd/mm/yyyy"}
@@ -280,10 +283,14 @@ def make_backup():
         archive.writestr("data.json", serializers.serialize("json", objects))
         archive.writestr("about.json", json.dumps(
             {"app": "kathiyawadi-brothers", "version": 1, "made_at": timezone.now().isoformat()}))
-        root = Path(settings.MEDIA_ROOT)
-        for file in root.rglob("*") if root.exists() else []:
-            if file.is_file():
-                archive.write(file, f"media/{file.relative_to(root).as_posix()}")
+        photos = [*m.Product.objects.exclude(image="").exclude(image=None).values_list("image", flat=True),
+                  *m.Expense.objects.exclude(bill_image="").exclude(bill_image=None).values_list("bill_image", flat=True)]
+        for name in photos:
+            try:
+                with default_storage.open(name) as photo:
+                    archive.writestr(f"media/{name}", photo.read())
+            except FileNotFoundError:
+                continue  # the record is still worth backing up without its photo
     out.seek(0)
     return out
 
@@ -299,11 +306,10 @@ def restore_backup(path):
                 model._base_manager.all().delete()
             for obj in objects:
                 obj.save()
-        root = Path(settings.MEDIA_ROOT).resolve()
-        for name in archive.namelist():
-            if name.startswith("media/") and not name.endswith("/"):
-                target = (root / name[6:]).resolve()
-                if root in target.parents:
-                    target.parent.mkdir(parents=True, exist_ok=True)
-                    target.write_bytes(archive.read(name))
+        for entry in archive.namelist():
+            name = entry.removeprefix("media/")
+            if name != entry and PHOTO_NAME.fullmatch(name):
+                if default_storage.exists(name):
+                    default_storage.delete(name)
+                default_storage.save(name, ContentFile(archive.read(entry)))
     return len(objects)

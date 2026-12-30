@@ -286,7 +286,7 @@ class ExpenseViewSet(AuditedViewSet):
         for pk in sorted({i for i in (expense.ingredient_id, *old_ids) if i}):
             stock.refresh_ingredient(pk)
         if expense.kind == ExpenseCategory.STOCK:
-            newest = Expense.objects.filter(ingredient=expense.ingredient, kind="stock").order_by("-date", "-id").first()
+            newest = Expense.objects.filter(ingredient=expense.ingredient, kind="stock").order_by("-date", "-created_at", "-id").first()
             if newest.pk == expense.pk:  # the latest price is used for future costing
                 Ingredient.objects.filter(pk=expense.ingredient_id).update(
                     purchase_price=cost4(expense.amount / expense.quantity))
